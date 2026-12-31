@@ -1,0 +1,6 @@
+Metric,Value,Unit,Source
+MINJA Memory Injection,98.2,%,MINJA
+AgentPoison Floor,80.0,%+,AgentPoison
+MCPTox Peak,72.8,%,MCPTox
+Persuasiveness Post-Training,51.0,% lift,Science Dec 2025
+Prompting Lift,27.0,% lift,Science Dec 2025

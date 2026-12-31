@@ -1,0 +1,9 @@
+Panel,Metric,Percent,Source
+A,Global Total Identity Fraud,-28,Sumsub 2026-2027 Report
+A,Global Deepfake Fraud,31,Sumsub 2026-2027 Report
+A,Europe Deepfake Fraud,41,Sumsub 2026-2027 Report
+B,Detected / Suspected AI Agent Fraud,53,Sumsub 2026-2027 Report
+B,Prompt / Instruction Hijack of Agent,49,Sumsub 2026-2027 Report
+B,Can Verify Who Authorised Agent,37,Sumsub 2026-2027 Report
+B,Agent Executed Unauthorised Payment,30,Sumsub 2026-2027 Report
+B,Log What Their AI Agents Do (<25%),24,Sumsub 2026-2027 Report

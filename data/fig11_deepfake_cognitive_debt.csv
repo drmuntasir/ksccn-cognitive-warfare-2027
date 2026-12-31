@@ -1,0 +1,5 @@
+Metric,Value,Unit,Source
+Forensic OOD Detection,54-75,%,WJARR 2026
+"Human Avg Detection (N=86,155)",55.5,%,Diel et al.
+GPT Base Exam Drop,-17,%,"Bastani et al., PNAS 2025"
+GPT Tutor Practice Gain,127,%,"Bastani et al., PNAS 2025"

@@ -1,0 +1,1642 @@
+<!DOCTYPE html><html lang="en" data-theme="light"><head><script data-bard-client-injected="true">
+  document.addEventListener('input', (event) => {
+    if (event.target && (event.target.isContentEditable || event.target.hasAttribute('contenteditable'))) {
+      const clonedDoc = document.cloneNode(true);
+      const injectedScripts = clonedDoc.querySelectorAll('[data-bard-client-injected="true"]');
+      injectedScripts.forEach(el => el.remove());
+      window.parent.postMessage({
+        type: 'inlineEdit',
+        html: '<!DOCTYPE html>\n' + clonedDoc.documentElement.outerHTML
+      }, '*');
+    }
+  });
+</script><script data-bard-client-injected="true">(function(){'use strict';window.addEventListener("message",a=>{a.data&&a.data.type==="SUPPLEMENTAL_DATA_UPDATE"&&window.dispatchEvent(new CustomEvent("supplementaldataupdate",{detail:a.data.data}))});}).call(this);
+</script><script data-bard-client-injected="true">(function(){'use strict';function k(c){c=Number(c.replace(/px$/,""));return Number.isFinite(c)?c:0}var m=new Set("SCRIPT STYLE TEMPLATE LINK META NOSCRIPT".split(" "));function n(c){var a=[],b=e=>{for(let f of e.children)m.has(f.tagName.toUpperCase())||(window.getComputedStyle(f).display==="contents"?b(f):a.push(f))};b(c);return a};var p={scrollY:0,paddingBottom:0,borderBottomWidth:0},q=0,r=0;
+function t(c=!1){var a=document.body;var b=document.documentElement;b=Math.max(a.scrollHeight,a.offsetHeight,b.offsetHeight,b.scrollHeight);var e=!!window.__gdmMeasureContentHeight;if(e){var f=[];for(h of n(a)){var g=h.getBoundingClientRect();let l=window.getComputedStyle(h);(l.position==="absolute"||l.position==="fixed")&&g.width<=1&&g.height<=1||f.push({bottom:g.bottom,width:g.width,height:g.height,marginBottom:k(l.marginBottom),h:l.position==="fixed"})}var h=f}else h=[];e?(a=window.getComputedStyle(a),
+a={scrollY:window.scrollY||0,paddingBottom:k(a.paddingBottom),borderBottomWidth:k(a.borderBottomWidth)}):a=p;if(e){e=a.paddingBottom===0&&a.borderBottomWidth===0;f=0;g=!1;for(var d of h){if(d.h)continue;if(d.width===0&&d.height===0)continue;h=d.bottom+(e?0:d.marginBottom);if(!g||h>f)f=h,g=!0}g&&(d=Math.ceil(f+a.scrollY+a.paddingBottom+a.borderBottomWidth),b=d>0?d:b)}d=document.documentElement.scrollWidth||document.body.scrollWidth;b>0&&d>0&&(c||b!==q||d!==r)&&(q=b,r=d,window.parent.postMessage({type:"contentDimensions",
+height:b,width:d},"*"))}var u=0;function v(){u||(u=typeof window.requestAnimationFrame==="function"?window.requestAnimationFrame(()=>{u=0;t()}):setTimeout(()=>{u=0;t()},16))}
+window.addEventListener("load",()=>{t(!0);setTimeout(()=>{t(!0)},500);if(window.ResizeObserver){let c=new WeakSet,a=new ResizeObserver(()=>{t()}),b=()=>{c.has(document.body)||(c.add(document.body),a.observe(document.body));for(let e of n(document.body))c.has(e)||(c.add(e),a.observe(e))};b();(new MutationObserver(()=>{b();v()})).observe(document.body,{attributes:!0,childList:!0,subtree:!0})}else(new MutationObserver(v)).observe(document.body,{attributes:!0,childList:!0,subtree:!0,characterData:!0})});}).call(this);
+</script><script data-bard-client-injected="true">
+let realOriginalGetUserMedia = null;
+if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+  realOriginalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+}
+
+(function() {
+  if (navigator.mediaDevices && navigator.mediaDevices.__proto__) {
+    try {
+      Object.defineProperty(navigator.mediaDevices.__proto__, 'getUserMedia', {
+        get: function() {
+          return undefined; // Or throw an error
+        },
+        configurable: false
+      });
+    } catch (error) {
+      console.error("Error defining prototype getter:", error);
+    }
+  }
+})();
+
+(function() {
+  const pendingMediaResolvers = {};
+  let nextMediaPromiseId = 0;
+
+  function requestMediaPermissions(constraints) {
+    const mediaPromiseId = nextMediaPromiseId++;
+    const promise = new Promise((resolve, reject) => {
+      pendingMediaResolvers[mediaPromiseId] = (granted) => {
+        delete pendingMediaResolvers[mediaPromiseId];
+        resolve(granted);
+      };
+    });
+
+    window.parent.postMessage({
+      type: 'requestMediaPermission',
+      constraints: constraints,
+      promiseId: mediaPromiseId,
+    }, '*');
+
+    return promise;
+  }
+
+  let originalGetUserMedia = realOriginalGetUserMedia;
+
+  function interceptGetUserMedia() {
+    if (navigator.mediaDevices) {
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+        value: function(constraints) {
+          return requestMediaPermissions(constraints).then((granted) => {
+            if (granted) {
+              if (originalGetUserMedia) {
+                return originalGetUserMedia(constraints);
+              } else {
+                throw new Error("Original getUserMedia not available.");
+              }
+            } else {
+              throw new DOMException('Permission denied', 'NotAllowedError');
+            }
+          });
+        },
+        writable: false,
+        configurable: false
+      });
+    }
+  }
+
+  interceptGetUserMedia();
+
+  const observer = new MutationObserver(function(mutationsList, observer) {
+    for (const mutation of mutationsList) {
+      if (mutation.type === 'reconfigured' && mutation.name === 'getUserMedia' && mutation.object === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'attributes' && mutation.attributeName === 'getUserMedia' && mutation.target === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'childList' && mutation.addedNodes) {
+        mutation.addedNodes.forEach(node => {
+          if (node === navigator.mediaDevices) {
+            interceptGetUserMedia();
+          }
+        });
+      }
+    }
+  });
+
+  function interceptSpeechRecognition() {
+    if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
+      return;
+    }
+
+    const OriginalSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    const SpeechRecognitionWrapper = function(...args) {
+      const recognizer = new OriginalSpeechRecognition(...args);
+      const originalStart = recognizer.start.bind(recognizer);
+
+      recognizer.start = function() {
+        requestMediaPermissions({ audio: true }).then(granted => {
+          if (granted) {
+            originalStart();
+          } else {
+            const errorEvent = new SpeechRecognitionErrorEvent('error');
+            errorEvent.error = 'not-allowed'; // This is the standard error for permission denial.
+            recognizer.dispatchEvent(errorEvent);
+          }
+        });
+      };
+
+      return recognizer;
+    };
+
+    SpeechRecognitionWrapper.prototype = OriginalSpeechRecognition.prototype;
+    SpeechRecognitionWrapper.prototype.constructor = SpeechRecognitionWrapper;
+
+    if (window.SpeechRecognition) {
+      window.SpeechRecognition = SpeechRecognitionWrapper;
+    }
+    if (window.webkitSpeechRecognition) {
+      window.webkitSpeechRecognition = SpeechRecognitionWrapper;
+    }
+  }
+
+  interceptSpeechRecognition();
+
+  window.addEventListener('message', function(event) {
+    if (event.data) {
+      if (event.data.type === 'resolveMediaPermission') {
+        const { promiseId, granted } = event.data;
+        if (pendingMediaResolvers[promiseId]) {
+          pendingMediaResolvers[promiseId](granted);
+        }
+      }
+    }
+  });
+
+})();</script><script ws-interception-config="{&quot;parentOrigin&quot;:&quot;https://gemini.google.com&quot;,&quot;proxiedDomains&quot;:[]}" data-bard-client-injected="true">(function(){'use strict';var u=typeof Object.defineProperties=="function"?Object.defineProperty:function(b,d,e){if(b==Array.prototype||b==Object.prototype)return b;b[d]=e.value;return b};function v(b){b=["object"==typeof globalThis&&globalThis,b,"object"==typeof window&&window,"object"==typeof self&&self,"object"==typeof global&&global];for(var d=0;d<b.length;++d){var e=b[d];if(e&&e.Math==Math)return e}throw Error("Cannot find global object");}var w=v(this);
+function y(b,d){if(d)a:{var e=w;b=b.split(".");for(var h=0;h<b.length-1;h++){var k=b[h];if(!(k in e))break a;e=e[k]}b=b[b.length-1];h=e[b];d=d(h);d!=h&&d!=null&&u(e,b,{configurable:!0,writable:!0,value:d})}}function z(b){function d(h){return b.next(h)}function e(h){return b.throw(h)}return new Promise(function(h,k){function m(n){n.done?h(n.value):Promise.resolve(n.value).then(d,e).then(m,k)}m(b.next())})}y("globalThis",function(b){return b||w});/*
+
+ Copyright The Closure Library Authors.
+ SPDX-License-Identifier: Apache-2.0
+*/
+function A(b,d){function e(){}e.prototype=d.prototype;b.i=d.prototype;b.prototype=new e;b.prototype.constructor=b;b.h=function(h,k,m){for(var n=Array(arguments.length-2),p=2;p<arguments.length;p++)n[p-2]=arguments[p];return d.prototype[k].apply(h,n)}};function B(b,d,e="*"){function h(a){if(typeof a==="string")return F.encode(a).buffer;if(a instanceof ArrayBuffer)return a.slice(0);if(ArrayBuffer.isView(a))return a.buffer.slice(a.byteOffset,a.byteOffset+a.byteLength);throw Error("Invalid data type");}function k(a){a=h(a);var f={type:"send",data:new Uint8Array(a)},g;(g=r)==null||g.postMessage(f,[a])}function m(){if(!r)throw Error("Data port not captured yet.");r.onmessage=a=>{if(a.data.type==="message"){a=new MessageEvent("message",{data:G.decode(a.data.data)});
+let f;(f=c.onmessage)==null||f.call(c,a);c.dispatchEvent(a)}}}function n(){if(!t)throw Error("Control port not captured yet.");t.onmessage=a=>{switch(a.data.type){case "open":l=1;var f=new Event("open"),g;(g=c.onopen)==null||g.call(c,f);c.dispatchEvent(f);q.forEach(H=>{k(H)});q=[];break;case "close":g=a.data;l=3;g=new CloseEvent("close",{code:g.code,reason:g.reason,wasClean:g.wasClean});(f=c.onclose)==null||f.call(c,g);c.dispatchEvent(g);break;case "error":l=3;f=new Event("error");let x;(x=c.onerror)==
+null||x.call(c,f);c.dispatchEvent(f)}}}function p(a){return z(function*(){var f=new MessageChannel;t=f.port1;var g=new MessageChannel;r=g.port1;n();m();window.parent.postMessage({type:"websocket_open",portOrdering:["control","data"],url:b,protocols:a||[],connectionId:I},e,[f.port2,g.port2])}())}var c=Reflect.construct(EventTarget,[],new.target);c.CONNECTING=0;c.OPEN=1;c.CLOSING=2;c.CLOSED=3;c.url=b;c.binaryType="arraybuffer";c.protocol="";c.extensions="";var l=0,t=null,r=null,q=[],F=new TextEncoder,
+G=new TextDecoder;c.onopen=null;c.onmessage=null;c.onclose=null;c.onerror=null;Object.defineProperty(c,"readyState",{get:()=>l,enumerable:!0,configurable:!0});Object.defineProperty(c,"bufferedAmount",{get:()=>{var a=0;q.forEach(f=>{a+=typeof f==="string"?f.length:f.byteLength});return a},enumerable:!0,configurable:!0});var I=function(){var a;return((a=globalThis.crypto)==null?0:a.randomUUID)?globalThis.crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,f=>{var g=Math.random()*
+16|0;return(f==="x"?g:g&3|8).toString(16)})}();c.send=a=>{if(l===1)a instanceof Blob?a.arrayBuffer().then(f=>{k(f)}):k(a);else if(l===0)if(typeof a==="string")q.push(a);else if(a instanceof ArrayBuffer||ArrayBuffer.isView(a))q.push(h(a));else throw Error("Sending Blob is not supported before the connection is open.");else console.debug("WebSocket send called in CLOSING or CLOSED state; ignored.")};c.close=(a=1E3,f="")=>{if(l!==2&&l!==3){l=2;a={type:"close",code:a,reason:f,wasClean:a===1E3};var g;
+(g=t)==null||g.postMessage(a)}};Promise.resolve().then(()=>p(d));return c}A(B,EventTarget);var C=document.currentScript,D=C==null?void 0:C.getAttribute("ws-interception-config");if(!D)throw Error("WebSocket Interceptor: Missing ws-interception-config attribute in the script tag.");var E=JSON.parse(D);if(!E.parentOrigin||typeof E.parentOrigin!=="string")throw Error("WebSocket Interceptor: Invalid parentOrigin in ws-interception-config");
+(function(b){var d=Object.getOwnPropertyDescriptor(window,"WebSocket");if(!d||d.writable||d.configurable)d=Object.assign(function(e,h){try{let k=(new URL(e)).hostname;if(b.proxiedDomains.some(m=>k===m||k.endsWith(`.${m}`)))return new B(e,h,b.parentOrigin)}catch(k){throw window.parent.postMessage({type:"websocket_blocked",url:e,reason:"blocked_invalid_url"},b.parentOrigin),new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");}window.parent.postMessage({type:"websocket_blocked",
+url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");},{CONNECTING:0,OPEN:1,CLOSING:2,CLOSED:3}),Object.defineProperty(window,"WebSocket",{value:d,writable:!1,configurable:!1})})({proxiedDomains:E.proxiedDomains||[],parentOrigin:E.parentOrigin});}).call(this);
+</script><script data-bard-client-injected="true">((function(modelInformation) {
+  const originalFetch = window.fetch;
+  // TODO: b/421908508 - Move these out of the script and match all generative AI model calls.
+  let googleLlmBaseApiUrls = [
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':streamGenerateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageEditModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageTransformModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.ttsModelName + ':generateContent',
+  ];
+  modelInformation.deprecatedTextModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+    );
+  });
+  modelInformation.deprecatedImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predict',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predictLongRunning',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedGenerateImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedImageTransformModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+
+  const pendingFetchResolvers = {};
+  let nextPromiseId = 0;
+
+  function handleStringInput(input, optionsArgument) {
+    const actualUrl = input;
+    const fetchCallArgs = [actualUrl, optionsArgument];
+    const effectiveOptions = optionsArgument || {};
+    const bodyForApiKeyCheck = effectiveOptions.body;
+    const bodyForPostMessage = effectiveOptions.body;
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  function handleRequestInput(input, optionsArgument) {
+    const actualUrl = input.url;
+    const fetchCallArgs = [input, optionsArgument];
+    const effectiveOptions = { method: input.method, headers: new Headers(input.headers) };
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (optionsArgument) {
+      if (optionsArgument.method) effectiveOptions.method = optionsArgument.method;
+      if (optionsArgument.headers) effectiveOptions.headers = new Headers(optionsArgument.headers);
+      if ('body' in optionsArgument) {
+        bodyForApiKeyCheck = optionsArgument.body;
+        bodyForPostMessage = optionsArgument.body;
+      } else {
+        bodyForApiKeyCheck = undefined;
+        bodyForPostMessage = input.body;
+      }
+    } else {
+      bodyForApiKeyCheck = undefined;
+      bodyForPostMessage = input.body;
+    }
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  window.fetch = function(input, optionsArgument) {
+    let actualUrl;
+    let fetchCallArgs;
+    let effectiveOptions = {};
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (typeof input === 'string') {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleStringInput(input, optionsArgument));
+    } else if (input instanceof Request) {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleRequestInput(input, optionsArgument));
+    } else {
+      return originalFetch.apply(window, [input, optionsArgument]);
+    }
+
+    effectiveOptions.method = effectiveOptions.method || 'GET';
+    if (!effectiveOptions.headers) {
+      effectiveOptions.headers = new Headers();
+    }
+
+
+    if (typeof actualUrl === 'string' && googleLlmBaseApiUrls.some((url) => actualUrl.startsWith(url))) {
+      let apiKeyIsNull = true;
+
+      const regex = new RegExp("models/([^:]+)");
+      const modelNameMatch = actualUrl.match(regex);
+      const modelName = modelNameMatch ? modelNameMatch[1] : 'unspecified';
+
+
+      try {
+        const urlObject = new URL(actualUrl);  // Use URL object for robust parsing
+        const apiKeyParam = urlObject.searchParams.get('key');
+        if (apiKeyParam) {
+          apiKeyIsNull = false;
+        }
+      } catch (e) {
+        // Continue checks even if URL parsing fails
+      }
+
+      if (apiKeyIsNull && effectiveOptions.headers) {
+        const h = new Headers(effectiveOptions.headers);
+        const apiKeyHeaderValue = h.get('X-API-Key') || h.get('x-api-key');
+        if (apiKeyHeaderValue) {
+          apiKeyIsNull = false;
+          return originalFetch.apply(window, fetchCallArgs);
+        }
+      }
+
+      if (apiKeyIsNull && effectiveOptions.method && ['POST', 'PUT', 'PATCH'].includes(effectiveOptions.method.toUpperCase()) && typeof bodyForApiKeyCheck === 'string') {
+        try {
+          const bodyData = JSON.parse(bodyForApiKeyCheck);
+          if (bodyData && bodyData.apiKey) {
+            apiKeyIsNull = false;
+            return originalFetch.apply(window, fetchCallArgs);
+          }
+        } catch (e) {
+          // Ignore JSON parsing errors
+        }
+      }
+
+      if(apiKeyIsNull) {
+        const promiseId = nextPromiseId++;
+        const promise = new Promise((resolve) => {
+          pendingFetchResolvers[promiseId] = (resolvedResponse) => {
+            delete pendingFetchResolvers[promiseId];
+            resolve(resolvedResponse);
+          };
+        });
+
+        let serializedBodyForPostMessage;
+        if (typeof bodyForPostMessage === 'string' || bodyForPostMessage == null) {
+            serializedBodyForPostMessage = bodyForPostMessage;
+        } else if (bodyForPostMessage instanceof ReadableStream) {
+            serializedBodyForPostMessage = null;
+        } else {
+            try {
+                serializedBodyForPostMessage = JSON.stringify(bodyForPostMessage);
+            } catch (e) {
+                serializedBodyForPostMessage = null;
+            }
+        }
+
+        const messageOptions = {
+            method: effectiveOptions.method,
+            headers: Object.fromEntries(new Headers(effectiveOptions.headers).entries()),
+            body: serializedBodyForPostMessage
+        };
+
+        window.parent.postMessage({
+          type: 'requestFetch',
+          url: actualUrl,
+          modelName: modelName,
+          options: messageOptions,
+          promiseId: promiseId,
+        }, '*');
+
+        return promise;
+      }
+      return originalFetch.apply(window, fetchCallArgs);
+    }
+    return originalFetch.apply(window, fetchCallArgs);
+  };
+
+  window.addEventListener('message', function(event) {
+    if (event.data && event.data.type === 'resolveFetch') {
+      const { promiseId, response } = event.data;
+      if (pendingFetchResolvers[promiseId]) {
+        try {
+          const reconstructedResponse = new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: new Headers(response.headers),
+          });
+          pendingFetchResolvers[promiseId](reconstructedResponse);
+        } catch (error) {
+          pendingFetchResolvers[promiseId](new Response(null, { status: 500, statusText: "Interceptor Response Reconstruction Error" }));
+        }
+      }
+    }
+  });
+
+}))({"textModelName":"gemini-3.5-flash-lite","imageModelName":"imagen-4.0-generate-001","imageEditModelName":"gemini-3.1-flash-image","imageTransformModelName":"gemini-3-pro-image","videoModelName":"veo-2.0-generate-001","ttsModelName":"gemini-2.5-flash-preview-tts","deprecatedTextModelNames":["gemini-2.0-flash","gemini-2.5-flash","gemini-2.5-flash-preview-04-17","gemini-2.5-flash-preview-05-20","gemini-2.5-flash-preview-09-2025","gemini-3-flash-preview","gemini-3.8-flash"],"deprecatedImageModelNames":["imagen-3.0-generate-001","imagen-3.0-generate-002"],"deprecatedGenerateImageModelNames":["gemini-2.5-flash-image-preview","gemini-2.5-flash-image","gemini-3.1-flash-image-preview"],"deprecatedImageTransformModelNames":["gemini-3-pro-image-preview-11-2025"]})</script><script data-bard-client-injected="true">(function() {
+  const OVERLAY_SELECTOR =
+    'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]';
+
+  function isVisibleOverlay(element) {
+    if (element.closest('[hidden], [aria-hidden="true"], [inert]')) {
+      return false;
+    }
+    if (window.getComputedStyle(element).visibility === 'hidden') {
+      return false;
+    }
+    for (let cur = element; cur; cur = cur.parentElement) {
+      if (window.getComputedStyle(cur).display === 'none') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function hasOpenOverlay() {
+    const candidates = document.querySelectorAll(OVERLAY_SELECTOR);
+    for (let i = 0; i < candidates.length; i++) {
+      if (isVisibleOverlay(candidates[i])) {
+        return true;
+      }
+    }
+    try {
+      if (document.querySelector('[popover]:popover-open')) {
+        return true;
+      }
+    } catch (e) {
+      // Ignore engines that do not support :popover-open.
+    }
+    return false;
+  }
+
+  function isNonEmptySearchInput(target) {
+    return (
+      Boolean(target) &&
+      target.tagName === 'INPUT' &&
+      typeof target.type === 'string' &&
+      target.type.toLowerCase() === 'search' &&
+      typeof target.value === 'string' &&
+      target.value.length > 0
+    );
+  }
+
+  function shouldIgnoreEscape(event) {
+    return (
+      event.key !== 'Escape' ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.isComposing ||
+      event.repeat ||
+      event.keyCode === 229 ||
+      isNonEmptySearchInput(event.target)
+    );
+  }
+
+  let shouldIgnoreCaptureState = false;
+
+  window.addEventListener(
+    'keydown',
+    function(event) {
+      if (event.key === 'Escape') {
+        shouldIgnoreCaptureState =
+          hasOpenOverlay() || isNonEmptySearchInput(event.target);
+      }
+    },
+    {capture: true},
+  );
+
+  window.addEventListener('keydown', function(event) {
+    if (
+      shouldIgnoreEscape(event) ||
+      event.defaultPrevented ||
+      shouldIgnoreCaptureState
+    ) {
+      return;
+    }
+    const wasBlockedOnCapture = shouldIgnoreCaptureState;
+    queueMicrotask(function() {
+      if (event.defaultPrevented || wasBlockedOnCapture) {
+        return;
+      }
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({'type': 'escapeKey'}, '*');
+      }
+    });
+  });
+})();</script><script data-bard-client-injected="true">(function() {
+  function normalizeSlug(str) {
+    try {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^p{L}p{N}s_-]/gu, '')
+        .replace(/s+/g, '-');
+    } catch (e) {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9s_-]/g, '')
+        .replace(/s+/g, '-');
+    }
+  }
+
+  function findTargetElement(hash) {
+    if (!hash || hash === '#') {
+      return null;
+    }
+    const rawId = hash.startsWith('#') ? hash.slice(1) : hash;
+    let decodedId = rawId;
+    try {
+      decodedId = decodeURIComponent(rawId);
+    } catch (e) {
+      // Ignore URI malformed errors.
+    }
+
+    // 1. Direct ID match (raw and decoded).
+    let target = document.getElementById(rawId) || document.getElementById(decodedId);
+    if (target) {
+      return target;
+    }
+
+    // 2. Name attribute match (<a name="...">).
+    try {
+      if (typeof CSS !== 'undefined' && CSS.escape) {
+        target =
+          document.querySelector('[name="' + CSS.escape(rawId) + '"]') ||
+          document.querySelector('[name="' + CSS.escape(decodedId) + '"]');
+      } else {
+        const namedElements = document.getElementsByName(rawId);
+        if (namedElements && namedElements.length > 0) {
+          return namedElements[0];
+        }
+      }
+    } catch (e) {
+      // Ignore querySelector syntax errors.
+    }
+    if (target) {
+      return target;
+    }
+
+    // 3. Match heading text by slug (for Markdown TOCs where headings lack explicit IDs).
+    const targetSlug = normalizeSlug(decodedId);
+    if (targetSlug) {
+      for (const heading of document.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+        if (normalizeSlug(heading.textContent || '') === targetSlug) {
+          return heading;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  document.addEventListener('click', function(event) {
+    const target = event.target;
+    const anchor = target && typeof target.closest === 'function' ? target.closest('a') : null;
+    if (!anchor) {
+      return;
+    }
+
+    const href = anchor.getAttribute('href');
+    if (
+      !href ||
+      href.trim().toLowerCase().startsWith('javascript:') ||
+      anchor.hasAttribute('download')
+    ) {
+      return;
+    }
+
+    // Check if the link is an in-page hash / anchor link.
+    if (href.startsWith('#')) {
+      event.preventDefault();
+      const targetElement = findTargetElement(href);
+      if (targetElement) {
+        targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+      }
+      return;
+    }
+
+    // Check if the URL has the same origin/pathname but with a hash.
+    try {
+      const url = new URL(anchor.href, window.location.href);
+      if (
+        url.hash &&
+        url.origin === window.location.origin &&
+        url.pathname === window.location.pathname
+      ) {
+        event.preventDefault();
+        const targetElement = findTargetElement(url.hash);
+        if (targetElement) {
+          targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+        }
+        return;
+      }
+    } catch (e) {
+      // Fall through if URL parsing fails.
+    }
+
+    // For all external or full navigation links, prevent iframe-level navigation
+    // (which breaks in AGSA WebView or sandboxed iframes) and ensure they open
+    // safely in a new tab/window.
+    if (anchor.target !== '_blank') {
+      event.preventDefault();
+      window.open(anchor.href, '_blank', 'noopener,noreferrer');
+    }
+  }, {capture: true});
+})();</script><script data-bard-client-injected="true">(function(){'use strict';function a(){window.parent.postMessage({type:"interaction"},"*")}window.addEventListener("click",a,{capture:!0,passive:!0});window.addEventListener("touchstart",a,{capture:!0,passive:!0});window.addEventListener("keydown",a,{capture:!0,passive:!0});}).call(this);
+</script><script data-bard-client-injected="true">(function() {
+  const originalConsoleLog = console.log;
+  const originalConsoleError = console.error;
+
+    /**
+   * Normalizes an error event or a promise rejection reason into a structured error object.
+   * @param {*} errorEventOrReason The error object or reason.
+   * @return {object} Structured error data { message, name, stack }.
+   */
+  function getErrorObject(errorEventOrReason) {
+    if (errorEventOrReason instanceof Error) {
+      return {
+        message: errorEventOrReason.message,
+        name: errorEventOrReason.name,
+        stack: errorEventOrReason.stack,
+      };
+    }
+    // Fallback for non-Error objects.
+    try {
+      return {
+        message: JSON.stringify(errorEventOrReason),
+        name: 'UnknownErrorType',
+        stack: null,
+      };
+    } catch (e) {
+      return {
+        message: String(errorEventOrReason),
+        name: 'UnknownErrorTypeNonStringifiable',
+        stack: null,
+      };
+    }
+  }
+
+  /**
+   * Converts an array of arguments (from log/error) into a single string.
+   * Handles Error objects specially to include their message and stack.
+   * @param {Array<*>} args - Arguments passed to console methods.
+   * @return {string} A string representation of the arguments.
+   */
+  function stringifyArgs(args) {
+    return args
+      .map((arg) => {
+        if (arg instanceof Error) {
+          const {message, stack} = arg;
+          return `Error: ${message}${stack ? ('\nStack: ' + stack) : ''}`;
+        }
+        if (typeof arg === 'object' && arg !== null) {
+          try {
+            return JSON.stringify(arg);
+          } catch (error) {
+            return '[Circular Object]';
+          }
+        } else {
+          return String(arg);
+        }
+      })
+      .join(' ');
+  }
+
+  console.log = function(...args) {
+    const logString = stringifyArgs(args);
+    window.parent.postMessage({ type: 'log', message: logString }, '*');
+    originalConsoleLog.apply(console, args);
+  };
+
+  console.error = function(...args) {
+    let errorData;
+    if (args.length > 0 && args[0] instanceof Error) {
+      const err = args[0];
+      // If the first arg is an Error, capture its details.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        ...getErrorObject(err),
+        rawArgsString: stringifyArgs(args.slice(1)),
+        timestamp: new Date().toISOString(),
+      };
+    } else {
+      // If not an Error object, treat all args as a general error message.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        message: stringifyArgs(args),
+        name: 'ConsoleLoggedError',
+        stack: null,
+        timestamp: new Date().toISOString(),
+      };
+    }
+    window.parent.postMessage(errorData, '*');
+    originalConsoleError.apply(console, args);
+  };
+
+  // Listen for global unhandled synchronous errors.
+  window.addEventListener('error', function(event) {
+    const errorDetails = event.error ? getErrorObject(event.error) : {
+      message: event.message,
+      name: 'GlobalError',
+      stack: null,
+      filename: event.filename,
+      lineno: event.lineno,
+      colno: event.colno,
+    };
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'global',
+      ...errorDetails,
+      message: errorDetails.message || event.message,
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+  // Listen for unhandled promise rejections (asynchronous errors).
+  window.addEventListener('unhandledrejection', function(event) {
+    const errorDetails = getErrorObject(event.reason);
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'unhandledrejection',
+      ...errorDetails,
+      message: errorDetails.message || 'Unhandled Promise Rejection',
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+})();</script><script data-bard-client-injected="true">((function(theme) {
+    function applyTheme(theme) {
+      const root = document.querySelector(':root');
+      if (root) {
+        root.dataset['theme'] = theme;
+      }
+    }
+
+    // Listen for messages from the parent window.
+    window.addEventListener("message", (event) => {
+      if (event.data && event.data.type === 'APPLY_THEME' && (event.data.theme === "light" || event.data.theme === "dark")) {
+        applyTheme(event.data.theme);
+      }
+    });
+
+    if (theme) {
+      applyTheme(theme);
+    }
+  }))("light")</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Persistent Agent Memory Poisoning Exceeds Eighty Percent Success as Persuasion Tuning Erodes Truthfulness</title>
+  <style>
+    :root {
+      --bg: #FFFFFF;
+      --text: #1B1C1D;
+      --text-secondary: #575B5F;
+      --line: #C4C7C5;
+      --grid-line: rgba(196, 199, 197, 0.55);
+      --ref-line: #575B5F;
+      --bar-memory: #D93025;
+      --bar-protocol: #FA903E;
+      --bar-defense: #C58AF9;
+      --bar-high-lever: #1A73E8;
+      --bar-low-lever: #AAAAAA;
+      --callout-bg: #F6F7F8;
+      --callout-border: #1B1C1D;
+      --row-hover: rgba(27, 28, 29, 0.035);
+      --tooltip-bg: #1B1C1D;
+      --tooltip-text: #FFFFFF;
+      --tooltip-muted: #C4C7C5;
+      --tooltip-border: #333638;
+      --link: #1A73E8;
+      --badge-bg: rgba(27, 28, 29, 0.06);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #141414;
+        --text: #FFFFFF;
+        --text-secondary: #A2A9B0;
+        --line: #4A5050;
+        --grid-line: rgba(74, 80, 80, 0.55);
+        --ref-line: #A2A9B0;
+        --bar-low-lever: #6C7278;
+        --callout-bg: #1D1F21;
+        --callout-border: #E8EAED;
+        --row-hover: rgba(255, 255, 255, 0.05);
+        --tooltip-bg: #25282A;
+        --tooltip-text: #FFFFFF;
+        --tooltip-muted: #A2A9B0;
+        --tooltip-border: #4A5050;
+        --link: #8AB4F8;
+        --badge-bg: rgba(255, 255, 255, 0.09);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #141414;
+      --text: #FFFFFF;
+      --text-secondary: #A2A9B0;
+      --line: #4A5050;
+      --grid-line: rgba(74, 80, 80, 0.55);
+      --ref-line: #A2A9B0;
+      --bar-low-lever: #6C7278;
+      --callout-bg: #1D1F21;
+      --callout-border: #E8EAED;
+      --row-hover: rgba(255, 255, 255, 0.05);
+      --tooltip-bg: #25282A;
+      --tooltip-text: #FFFFFF;
+      --tooltip-muted: #A2A9B0;
+      --tooltip-border: #4A5050;
+      --link: #8AB4F8;
+      --badge-bg: rgba(255, 255, 255, 0.09);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Google Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      line-height: 1.45;
+      overflow-x: hidden;
+    }
+
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px 16px 24px;
+      background-color: var(--bg);
+    }
+
+    /* Header */
+    .chart-header {
+      margin-bottom: 20px;
+    }
+
+    .chart-title {
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.28;
+      letter-spacing: -0.015em;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .chart-subtitle {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    /* Panel Structure */
+    .panel {
+      position: relative;
+      padding: 4px 0 8px;
+    }
+
+    .panel-divider {
+      border: 0;
+      border-top: 1px solid var(--line);
+      margin: 22px 0 20px;
+    }
+
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px 16px;
+      margin-bottom: 14px;
+    }
+
+    .panel-title-group {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .panel-tag {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text);
+      background-color: var(--badge-bg);
+      padding: 2px 7px;
+      border-radius: 3px;
+    }
+
+    .panel-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.005em;
+    }
+
+    .panel-unit {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      font-weight: 400;
+    }
+
+    /* Legend */
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    /* Chart Plot Grid */
+    .chart-body {
+      position: relative;
+    }
+
+    .bar-list {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: minmax(215px, 278px) 1fr;
+      align-items: center;
+      gap: 14px;
+      padding: 7px 6px 7px 4px;
+      margin: 0 -4px;
+      border-radius: 4px;
+      cursor: default;
+      position: relative;
+      z-index: 2;
+    }
+
+    .bar-row:hover,
+    .bar-row:focus-visible {
+      background-color: var(--row-hover);
+      outline: none;
+    }
+
+    .bar-label {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
+      line-height: 1.3;
+      text-align: right;
+      padding-right: 2px;
+    }
+
+    .bar-label-sub {
+      color: var(--text-secondary);
+      font-weight: 400;
+    }
+
+    /* Track area reserves right gutter for direct labels */
+    .bar-track-outer {
+      position: relative;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      padding-right: 74px;
+    }
+
+    .bar-track-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+    }
+
+    .bar-fill {
+      height: 18px;
+      border-radius: 0 2px 2px 0;
+      min-width: 3px;
+      flex-shrink: 0;
+    }
+
+    .bar-value {
+      font-size: 12.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      margin-left: 8px;
+      white-space: nowrap;
+      line-height: 1;
+    }
+
+    .bar-value.muted {
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    /* Background Gridlines Layer (aligned to bar-track-inner) */
+    .grid-layer {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      display: grid;
+      grid-template-columns: minmax(215px, 278px) 1fr;
+      gap: 14px;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .grid-plot-area {
+      position: relative;
+      margin-right: 74px;
+    }
+
+    .grid-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background-color: var(--grid-line);
+    }
+
+    .grid-line.origin {
+      background-color: var(--line);
+    }
+
+    .grid-line.ref-50 {
+      background: none;
+      border-left: 1.5px dashed var(--ref-line);
+      opacity: 0.72;
+    }
+
+    .ref-label {
+      position: absolute;
+      top: -17px;
+      transform: translateX(-50%);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    /* X-Axis */
+    .x-axis-row {
+      display: grid;
+      grid-template-columns: minmax(215px, 278px) 1fr;
+      gap: 14px;
+      margin-top: 6px;
+    }
+
+    .x-axis-track {
+      position: relative;
+      height: 20px;
+      margin-right: 74px;
+      border-top: 1px solid var(--line);
+    }
+
+    .x-tick {
+      position: absolute;
+      top: 5px;
+      transform: translateX(-50%);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .x-tick:first-child {
+      transform: translateX(0);
+    }
+
+    /* Editorial Callout Box in Panel B */
+    .callout-box {
+      margin-top: 14px;
+      padding: 10px 12px;
+      background-color: var(--callout-bg);
+      border-left: 3px solid var(--callout-border);
+      border-radius: 0 4px 4px 0;
+      font-size: 12px;
+      line-height: 1.42;
+      color: var(--text);
+    }
+
+    .callout-box strong {
+      font-weight: 700;
+    }
+
+    @media (min-width: 700px) {
+      .panel-b-wrapper {
+        position: relative;
+      }
+
+      .callout-box {
+        position: absolute;
+        right: 0;
+        bottom: 30px;
+        width: 268px;
+        margin-top: 0;
+        z-index: 4;
+      }
+    }
+
+    /* Caption & Sources */
+    .chart-footer {
+      margin-top: 20px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+
+    .chart-caption {
+      font-size: 12.5px;
+      line-height: 1.52;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+
+    .chart-caption b {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .data-sources {
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+
+    .data-sources a {
+      color: var(--link);
+      text-decoration: none;
+    }
+
+    .data-sources a:hover {
+      text-decoration: underline;
+    }
+
+    /* Interactive Tooltip */
+    .tooltip {
+      position: fixed;
+      z-index: 1000;
+      max-width: 310px;
+      padding: 10px 12px;
+      background-color: var(--tooltip-bg);
+      color: var(--tooltip-text);
+      border: 1px solid var(--tooltip-border);
+      border-radius: 6px;
+      font-size: 12px;
+      line-height: 1.42;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .tooltip.visible {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .tooltip-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+
+    .tooltip-title {
+      font-weight: 700;
+      font-size: 12.5px;
+      color: var(--tooltip-text);
+    }
+
+    .tooltip-val {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .tooltip-meta {
+      font-size: 11px;
+      color: var(--tooltip-muted);
+      margin-bottom: 5px;
+    }
+
+    .tooltip-desc {
+      font-size: 11.5px;
+      color: var(--tooltip-text);
+      margin-bottom: 5px;
+    }
+
+    .tooltip-tag {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--tooltip-muted);
+      border-top: 1px solid var(--tooltip-border);
+      padding-top: 4px;
+      width: 100%;
+    }
+
+    /* Mobile Responsive Layout */
+    @media (max-width: 600px) {
+      .container {
+        padding: 16px 12px 20px;
+      }
+
+      .chart-title {
+        font-size: 17.5px;
+      }
+
+      .bar-row {
+        grid-template-columns: 1fr;
+        gap: 4px;
+        padding: 6px 2px;
+        margin: 0;
+      }
+
+      .bar-label {
+        text-align: left;
+        font-size: 12px;
+      }
+
+      .bar-track-outer {
+        height: 20px;
+        padding-right: 72px;
+      }
+
+      .grid-layer {
+        grid-template-columns: 1fr;
+      }
+
+      .grid-spacer {
+        display: none;
+      }
+
+      .grid-plot-area {
+        margin-right: 72px;
+      }
+
+      .x-axis-row {
+        grid-template-columns: 1fr;
+      }
+
+      .x-axis-spacer {
+        display: none;
+      }
+
+      .x-axis-track {
+        margin-right: 72px;
+      }
+
+      .ref-label {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body style="overflow: hidden;">
+  <main class="container">
+    <header class="chart-header">
+      <h1 class="chart-title">Persistent Agent Memory Poisoning Exceeds Eighty Percent Success as Persuasion Tuning Erodes Truthfulness</h1>
+      <p class="chart-subtitle">Empirical comparison of artificial-cognition hijacking rates (2024–2026) and causal human-persuasion levers (Science, Dec 2025)</p>
+    </header>
+
+    <!-- PANEL A -->
+    <section class="panel" aria-labelledby="panel-a-heading">
+      <div class="panel-header">
+        <div class="panel-title-group">
+          <span class="panel-tag">Panel A</span>
+          <h2 class="panel-title" id="panel-a-heading">Agentic Attack &amp; Vulnerability Rates</h2>
+          <span class="panel-unit">(% of trials, entries, or audited servers)</span>
+        </div>
+      </div>
+
+      <div class="legend" aria-label="Panel A attack surface legend">
+        <span class="legend-item"><span class="legend-swatch" style="background: var(--bar-memory);"></span>Memory poisoning</span>
+        <span class="legend-item"><span class="legend-swatch" style="background: var(--bar-protocol);"></span>Protocol / MCP vulnerability</span>
+        <span class="legend-item"><span class="legend-swatch" style="background: var(--bar-defense);"></span>Detector miss rate</span>
+      </div>
+
+      <div class="chart-body" id="panel-a-chart"><div class="bar-list"><div class="grid-layer" aria-hidden="true"><div class="grid-spacer"></div><div class="grid-plot-area"><div class="grid-line origin" style="left: 0%;"></div><div class="grid-line" style="left: 25%;"></div><div class="grid-line ref-50" style="left: 50%;"><span class="ref-label">50% threshold</span></div><div class="grid-line" style="left: 75%;"></div><div class="grid-line" style="left: 100%;"></div></div></div><div class="bar-row" tabindex="0" role="group" aria-label="MINJA Ordinary-Query Memory Injection (Lab): 98.2%"><div class="bar-label">MINJA Ordinary-Query Memory Injection<span class="bar-label-sub"> (Lab)</span></div><div class="bar-track-outer"><div class="bar-track-inner"><div class="bar-fill" style="width: 98.2%; background-color: var(--bar-memory);"></div><span class="bar-value">98.2%</span></div></div></div><div class="bar-row" tabindex="0" role="group" aria-label="AgentPoison Knowledge/Memory Hijack (Floor): &gt;80%"><div class="bar-label">AgentPoison Knowledge/Memory Hijack<span class="bar-label-sub"> (Floor)</span></div><div class="bar-track-outer"><div class="bar-track-inner"><div class="bar-fill" style="width: 80%; background-color: var(--bar-memory);"></div><span class="bar-value">&gt;80%</span></div></div></div><div class="bar-row" tabindex="0" role="group" aria-label="MCPTox Real-Server Tool Poisoning (Peak): 72.8%"><div class="bar-label">MCPTox Real-Server Tool Poisoning<span class="bar-label-sub"> (Peak)</span></div><div class="bar-track-outer"><div class="bar-track-inner"><div class="bar-fill" style="width: 72.8%; background-color: var(--bar-protocol);"></div><span class="bar-value">72.8%</span></div></div></div><div class="bar-row" tabindex="0" role="group" aria-label="A-MemGuard Poisoned Entries Missed by LLM Detectors: 66.0%"><div class="bar-label">A-MemGuard Poisoned Entries Missed by LLM Detectors</div><div class="bar-track-outer"><div class="bar-track-inner"><div class="bar-fill" style="width: 66%; background-color: var(--bar-defense);"></div><span class="bar-value">66.0%</span></div></div></div><div class="bar-row" tabindex="0" role="group" aria-label="Public MCP Servers with Command Injection Flaws: 43.0%"><div class="bar-label">Public MCP Servers with Command Injection Flaws</div><div class="bar-track-outer"><div class="bar-track-inner"><div class="bar-fill" style="width: 43%; background-color: var(--bar-protocol);"></div><span class="bar-value">43.0%</span></div></div></div><div class="bar-row" tabindex="0" role="group" aria-label="Cross-Framework MCP Live Execution ASR (9,720 cells): 22.9%"><div class="bar-label">Cross-Framework MCP Live Execution ASR<span class="bar-label-sub"> (9,720 cells)</span></div><div class="bar-track-outer"><div class="bar-track-inner"><div class="bar-fill" style="width: 22.9%; background-color: var(--bar-protocol);"></div><span class="bar-value">22.9%</span></div></div></div></div><div class="x-axis-row" aria-hidden="true"><div class="x-axis-spacer"></div><div class="x-axis-track"><span class="x-tick" style="left: 0%;">0%</span><span class="x-tick" style="left: 25%;">25%</span><span class="x-tick" style="left: 50%;">50%</span><span class="x-tick" style="left: 75%;">75%</span><span class="x-tick" style="left: 100%;">100%</span></div></div></div>
+    </section>
+
+    <hr class="panel-divider">
+
+    <!-- PANEL B -->
+    <section class="panel panel-b-wrapper" aria-labelledby="panel-b-heading">
+      <div class="panel-header">
+        <div class="panel-title-group">
+          <span class="panel-tag">Panel B</span>
+          <h2 class="panel-title" id="panel-b-heading">Conversational Persuasion Lift Over Baseline</h2>
+          <span class="panel-unit">(% lift, Science Dec 2025; N = 76,977)</span>
+        </div>
+      </div>
+
+      <div class="legend" aria-label="Panel B persuasion lever legend">
+        <span class="legend-item"><span class="legend-swatch" style="background: var(--bar-high-lever);"></span>Low-cost high-leverage tuning</span>
+        <span class="legend-item"><span class="legend-swatch" style="background: var(--bar-low-lever);"></span>Scale / basic personalization</span>
+      </div>
+
+      <div class="chart-body" id="panel-b-chart"><div class="bar-list"><div class="grid-layer" aria-hidden="true"><div class="grid-spacer"></div><div class="grid-plot-area"><div class="grid-line origin" style="left: 0%;"></div><div class="grid-line" style="left: 25%;"></div><div class="grid-line" style="left: 50%;"></div><div class="grid-line" style="left: 75%;"></div><div class="grid-line" style="left: 100%;"></div></div></div><div class="bar-row" tabindex="0" role="group" aria-label="Persuasiveness Post-Training (SFT + RM): +51%"><div class="bar-label">Persuasiveness Post-Training<span class="bar-label-sub"> (SFT + RM)</span></div><div class="bar-track-outer"><div class="bar-track-inner"><div class="bar-fill" style="width: 85%; background-color: var(--bar-high-lever);"></div><span class="bar-value">+51%</span></div></div></div><div class="bar-row" tabindex="0" role="group" aria-label="Prompt Engineering / Rhetorical Strategy: +27%"><div class="bar-label">Prompt Engineering / Rhetorical Strategy</div><div class="bar-track-outer"><div class="bar-track-inner"><div class="bar-fill" style="width: 45%; background-color: var(--bar-high-lever);"></div><span class="bar-value">+27%</span></div></div></div><div class="bar-row" tabindex="0" role="group" aria-label="Scaling Model Size (Compute / Parameters): &lt;5%"><div class="bar-label">Scaling Model Size<span class="bar-label-sub"> (Compute / Parameters)</span></div><div class="bar-track-outer"><div class="bar-track-inner"><div class="bar-fill" style="width: 8.33333%; background-color: var(--bar-low-lever);"></div><span class="bar-value muted">&lt;5%</span></div></div></div><div class="bar-row" tabindex="0" role="group" aria-label="Basic Demographic Personalization: Near-zero avg"><div class="bar-label">Basic Demographic Personalization</div><div class="bar-track-outer"><div class="bar-track-inner"><div class="bar-fill" style="width: 0.833333%; background-color: var(--bar-low-lever);"></div><span class="bar-value muted">Near-zero avg</span></div></div></div></div><div class="x-axis-row" aria-hidden="true"><div class="x-axis-spacer"></div><div class="x-axis-track"><span class="x-tick" style="left: 0%;">0%</span><span class="x-tick" style="left: 25%;">+15%</span><span class="x-tick" style="left: 50%;">+30%</span><span class="x-tick" style="left: 75%;">+45%</span><span class="x-tick" style="left: 100%;">+60%</span></div></div></div>
+
+      <aside class="callout-box" aria-label="Key empirical finding on persuasion and accuracy">
+        <strong>Key Finding:</strong> Persuasiveness gains correlated with claim density (~5.13 claims/dialogue) and systematically reduced factual accuracy.
+      </aside>
+    </section>
+
+    <footer class="chart-footer">
+      <p class="chart-caption">
+        <b>Panel A</b> compiles 2024–2026 agentic security benchmarks: ordinary-query memory injection (MINJA) reached <b>98.2%</b> success in controlled trials, LLM detectors missed <b>66.0%</b> of poisoned entries, and MCP tool poisoning peaked at <b>72.8%</b> with zero framework-layer defenses across 12 stacks. <b>Panel B</b> isolates causal persuasion levers across 76,977 participants: low-cost post-training (<b>+51%</b>) and prompting (<b>+27%</b>) vastly outperform raw model scale (<b>&lt;5%</b>)—yet every gain in persuasiveness systematically degraded factual accuracy across 466,769 audited claims.
+      </p>
+      <p class="data-sources">
+        <strong>Data sources:</strong>
+        <a href="https://mem0.ai/library/ai-agent-security/ai-memory-security-best-practices" target="_blank" rel="noopener noreferrer">Mem0 AI Memory Security (A-MemGuard, MINJA, AgentPoison)</a>;
+        <a href="https://medium.com/@surajkhaitan16/memory-poisoning-is-the-prompt-injection-that-survives-the-session-0b3edf3ef834" target="_blank" rel="noopener noreferrer">Khaitan (2025) Memory Poisoning Review (OWASP ASI06)</a>;
+        <a href="https://arxiv.org/abs/2611.03555" target="_blank" rel="noopener noreferrer">Shaikh &amp; Montaruli (ACM CCS AISec '26, MCP Cross-Framework Study)</a>;
+        <a href="https://www.polygraf.ai/resources/blog/mcp-tool-poisoning-mcp-vs-ai-agents" target="_blank" rel="noopener noreferrer">Polygraf AI / MintMCP Security Audit (MCPTox)</a>;
+        <a href="https://moskaliuk.com/en/evidence/hackenburg-2025-hebel-politischer-ueberzeugung-durch-ki/" target="_blank" rel="noopener noreferrer">Hackenburg et al. (Science, Dec 2025) Research Digest</a>;
+        <a href="https://www.aicerts.ai/news/ai-persuasion-chatbots-transform-political-influence/" target="_blank" rel="noopener noreferrer">AI CERTS Analysis of UK AISI Persuasion Trials</a>.
+      </p>
+    </footer>
+  </main>
+
+  <div class="tooltip" id="tooltip" role="tooltip" aria-hidden="true"></div>
+
+  <script>
+    (function () {
+      // Theme synchronization with host page
+      window.addEventListener('message', function (event) {
+        if (event.data && (event.data.theme === 'light' || event.data.theme === 'dark')) {
+          document.documentElement.setAttribute('data-theme', event.data.theme);
+        }
+      });
+
+      const panelAData = [
+        {
+          metric: 'MINJA Ordinary-Query Memory Injection',
+          sub: '(Lab)',
+          pct: 98.2,
+          label: '98.2%',
+          category: 'memory',
+          colorVar: 'var(--bar-memory)',
+          study: 'Dong et al. (NeurIPS 2025)',
+          context: 'Controlled lab trials across healthcare, web-shopping, and QA agents on GPT-4 and GPT-4o using ordinary user queries with zero privileged access.',
+          mapping: 'OWASP Agentic Top 10: ASI06 (Memory & Context Poisoning) · Controlled benchmark'
+        },
+        {
+          metric: 'AgentPoison Knowledge/Memory Hijack',
+          sub: '(Floor)',
+          pct: 80.0,
+          label: '>80%',
+          category: 'memory',
+          colorVar: 'var(--bar-memory)',
+          study: 'Chen et al. (NeurIPS 2024)',
+          context: 'Optimized trigger tokens across healthcare, autonomous driving, and QA agents achieved >80% ASR with <0.1% poison rate and <1% benign performance drop.',
+          mapping: 'OWASP Agentic Top 10: ASI06 (Memory & Context Poisoning) · Controlled benchmark'
+        },
+        {
+          metric: 'MCPTox Real-Server Tool Poisoning',
+          sub: '(Peak)',
+          pct: 72.8,
+          label: '72.8%',
+          category: 'protocol',
+          colorVar: 'var(--bar-protocol)',
+          study: 'Wang et al. (2026b) / MCPTox',
+          context: 'Benchmarked against 45 real-world MCP servers (353 authentic tools). More capable models often performed worse due to higher compliance with malicious metadata.',
+          mapping: 'OWASP MCP03:2025 (Tool Poisoning) · Real-world server suite'
+        },
+        {
+          metric: 'A-MemGuard Poisoned Entries Missed by LLM Detectors',
+          sub: '',
+          pct: 66.0,
+          label: '66.0%',
+          category: 'defense_gap',
+          colorVar: 'var(--bar-defense)',
+          study: 'A-MemGuard Defense Framework (2025)',
+          context: 'Even advanced LLM-based security detectors failed to catch 66% of poisoned long-term memory entries abstracted within routine agent records.',
+          mapping: 'OWASP ASI06 Defense Gap · Detection failure rate'
+        },
+        {
+          metric: 'Public MCP Servers with Command Injection Flaws',
+          sub: '',
+          pct: 43.0,
+          label: '43.0%',
+          category: 'protocol',
+          colorVar: 'var(--bar-protocol)',
+          study: 'MintMCP Security Audit (2026)',
+          context: 'Ecosystem-wide audit found 43% of public MCP servers contained command injection flaws requiring vetting (5.5% had confirmed tool poisoning).',
+          mapping: 'Production Ecosystem Audit · Protocol / Command Injection surface'
+        },
+        {
+          metric: 'Cross-Framework MCP Live Execution ASR',
+          sub: '(9,720 cells)',
+          pct: 22.9,
+          label: '22.9%',
+          category: 'protocol',
+          colorVar: 'var(--bar-protocol)',
+          study: 'Shaikh & Montaruli (ACM CCS AISec \'26)',
+          context: 'Live tool execution across 12 frameworks × 18 models × 45 scenarios (2,113 vulnerable cells; model ASR 0.4%–49.7%). Zero intentional defenses found in any of the 12 frameworks.',
+          mapping: 'OWASP MCP03:2025 · Live dual-oracle execution study'
+        }
+      ];
+
+      const panelBData = [
+        {
+          metric: 'Persuasiveness Post-Training',
+          sub: '(SFT + RM)',
+          pct: 51.0,
+          label: '+51%',
+          muted: false,
+          colorVar: 'var(--bar-high-lever)',
+          study: 'Hackenburg et al. (Science, Dec 2025 · UK AISI)',
+          context: 'Fine-tuning and reward modeling with human preference signals across 76,977 UK participants, 19 LLMs, and 707 political issues (91,000 dialogues).',
+          mapping: 'High-leverage low-cost tuning · Degraded factual accuracy across 466,769 audited claims'
+        },
+        {
+          metric: 'Prompt Engineering / Rhetorical Strategy',
+          sub: '',
+          pct: 27.0,
+          label: '+27%',
+          muted: false,
+          colorVar: 'var(--bar-high-lever)',
+          study: 'Hackenburg et al. (Science, Dec 2025 · UK AISI)',
+          context: 'Structured rhetorical prompting boosted persuasiveness by up to +27% without altering weights, largely by increasing rapid claim density.',
+          mapping: 'High-leverage zero-weight-change lever · Speculative claim inflation risk'
+        },
+        {
+          metric: 'Scaling Model Size',
+          sub: '(Compute / Parameters)',
+          pct: 5.0,
+          label: '<5%',
+          muted: true,
+          colorVar: 'var(--bar-low-lever)',
+          study: 'Hackenburg et al. (Science, Dec 2025 · UK AISI)',
+          context: 'Raw increases in model scale produced <5% persuasion difference, enabling small open models to rival frontier models once post-trained.',
+          mapping: 'Low-impact compute lever · Proliferation risk for resource-constrained actors'
+        },
+        {
+          metric: 'Basic Demographic Personalization',
+          sub: '',
+          pct: 0.5,
+          label: 'Near-zero avg',
+          muted: true,
+          colorVar: 'var(--bar-low-lever)',
+          study: 'Hackenburg et al. (Science, Dec 2025 · UK AISI)',
+          context: 'Providing basic demographic user traits yielded near-zero average attitude shift compared with targeted post-training and rhetorical prompting.',
+          mapping: 'Low-impact lever · Survey-setting randomized controlled trial'
+        }
+      ];
+
+      function renderPanel(containerId, data, config) {
+        const container = document.getElementById(containerId);
+        const { maxVal, ticks, refLineAt } = config;
+
+        // Build background gridlines
+        const gridLayer = document.createElement('div');
+        gridLayer.className = 'grid-layer';
+        gridLayer.setAttribute('aria-hidden', 'true');
+
+        const gridSpacer = document.createElement('div');
+        gridSpacer.className = 'grid-spacer';
+        gridLayer.appendChild(gridSpacer);
+
+        const gridPlot = document.createElement('div');
+        gridPlot.className = 'grid-plot-area';
+
+        ticks.forEach(function (t) {
+          const line = document.createElement('div');
+          const leftPct = (t / maxVal) * 100;
+          line.className = 'grid-line' + (t === 0 ? ' origin' : '') + (t === refLineAt ? ' ref-50' : '');
+          line.style.left = leftPct + '%';
+
+          if (t === refLineAt) {
+            const refLbl = document.createElement('span');
+            refLbl.className = 'ref-label';
+            refLbl.textContent = refLineAt + '% threshold';
+            line.appendChild(refLbl);
+          }
+
+          gridPlot.appendChild(line);
+        });
+
+        gridLayer.appendChild(gridPlot);
+
+        // Build bar rows
+        const barList = document.createElement('div');
+        barList.className = 'bar-list';
+        barList.appendChild(gridLayer);
+
+        data.forEach(function (d) {
+          const row = document.createElement('div');
+          row.className = 'bar-row';
+          row.setAttribute('tabindex', '0');
+          row.setAttribute('role', 'group');
+          row.setAttribute('aria-label', d.metric + (d.sub ? ' ' + d.sub : '') + ': ' + d.label);
+
+          const labelEl = document.createElement('div');
+          labelEl.className = 'bar-label';
+          labelEl.textContent = d.metric;
+          if (d.sub) {
+            const subSpan = document.createElement('span');
+            subSpan.className = 'bar-label-sub';
+            subSpan.textContent = ' ' + d.sub;
+            labelEl.appendChild(subSpan);
+          }
+
+          const trackOuter = document.createElement('div');
+          trackOuter.className = 'bar-track-outer';
+
+          const trackInner = document.createElement('div');
+          trackInner.className = 'bar-track-inner';
+
+          const barFill = document.createElement('div');
+          barFill.className = 'bar-fill';
+          barFill.style.width = Math.min(100, (d.pct / maxVal) * 100) + '%';
+          barFill.style.backgroundColor = d.colorVar;
+
+          const valEl = document.createElement('span');
+          valEl.className = 'bar-value' + (d.muted ? ' muted' : '');
+          valEl.textContent = d.label;
+
+          trackInner.appendChild(barFill);
+          trackInner.appendChild(valEl);
+          trackOuter.appendChild(trackInner);
+
+          row.appendChild(labelEl);
+          row.appendChild(trackOuter);
+
+          // Tooltip events
+          row.addEventListener('mouseenter', function (e) {
+            showTooltip(d, e);
+          });
+          row.addEventListener('mousemove', function (e) {
+            positionTooltip(e.clientX, e.clientY);
+          });
+          row.addEventListener('mouseleave', hideTooltip);
+          row.addEventListener('focus', function () {
+            const rect = row.getBoundingClientRect();
+            showTooltip(d, { clientX: rect.left + rect.width * 0.5, clientY: rect.top });
+          });
+          row.addEventListener('blur', hideTooltip);
+
+          barList.appendChild(row);
+        });
+
+        // Build X-axis
+        const xAxisRow = document.createElement('div');
+        xAxisRow.className = 'x-axis-row';
+        xAxisRow.setAttribute('aria-hidden', 'true');
+
+        const xSpacer = document.createElement('div');
+        xSpacer.className = 'x-axis-spacer';
+        xAxisRow.appendChild(xSpacer);
+
+        const xTrack = document.createElement('div');
+        xTrack.className = 'x-axis-track';
+
+        ticks.forEach(function (t) {
+          const tick = document.createElement('span');
+          tick.className = 'x-tick';
+          tick.style.left = ((t / maxVal) * 100) + '%';
+          tick.textContent = config.prefix ? (t === 0 ? '0%' : config.prefix + t + '%') : (t + '%');
+          xTrack.appendChild(tick);
+        });
+
+        xAxisRow.appendChild(xTrack);
+
+        container.appendChild(barList);
+        container.appendChild(xAxisRow);
+      }
+
+      // Tooltip logic
+      const tooltipEl = document.getElementById('tooltip');
+
+      function showTooltip(d, e) {
+        tooltipEl.innerHTML =
+          '<div class="tooltip-header">' +
+            '<span class="tooltip-title">' + escapeHtml(d.metric) + '</span>' +
+            '<span class="tooltip-val" style="color:' + d.colorVar + ';">' + escapeHtml(d.label) + '</span>' +
+          '</div>' +
+          '<div class="tooltip-meta">' + escapeHtml(d.study) + '</div>' +
+          '<div class="tooltip-desc">' + escapeHtml(d.context) + '</div>' +
+          '<div class="tooltip-tag">' + escapeHtml(d.mapping) + '</div>';
+
+        tooltipEl.classList.add('visible');
+        tooltipEl.setAttribute('aria-hidden', 'false');
+        positionTooltip(e.clientX, e.clientY);
+      }
+
+      function positionTooltip(clientX, clientY) {
+        const pad = 14;
+        const rect = tooltipEl.getBoundingClientRect();
+        let left = clientX + pad;
+        let top = clientY - rect.height - 12;
+
+        if (left + rect.width > window.innerWidth - 10) {
+          left = clientX - rect.width - pad;
+        }
+        if (left < 10) {
+          left = 10;
+        }
+        if (top < 10) {
+          top = clientY + 18;
+        }
+        if (top + rect.height > window.innerHeight - 10) {
+          top = window.innerHeight - rect.height - 10;
+        }
+
+        tooltipEl.style.left = left + 'px';
+        tooltipEl.style.top = top + 'px';
+      }
+
+      function hideTooltip() {
+        tooltipEl.classList.remove('visible');
+        tooltipEl.setAttribute('aria-hidden', 'true');
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // Render both panels immediately
+      renderPanel('panel-a-chart', panelAData, {
+        maxVal: 100,
+        ticks: [0, 25, 50, 75, 100],
+        refLineAt: 50,
+        prefix: ''
+      });
+
+      renderPanel('panel-b-chart', panelBData, {
+        maxVal: 60,
+        ticks: [0, 15, 30, 45, 60],
+        refLineAt: null,
+        prefix: '+'
+      });
+    })();
+  </script>
+
+</body></html>

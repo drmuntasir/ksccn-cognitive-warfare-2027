@@ -1,0 +1,9 @@
+Script,Words_in_128k,Linear_P,Quadratic_P2
+English,105000,1.0,1.0
+French/German,80200,1.31,1.72
+Indonesian,66500,1.58,2.5
+Hindi,64400,1.63,2.66
+Arabic,61800,1.7,2.89
+Yoruba,56800,1.85,3.42
+Ethiopic/Amharic,14800,7.08,50.13
+N'Ko,11800,8.92,79.57

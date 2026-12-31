@@ -1,0 +1,9 @@
+Panel,Indicator,Val1,Val2,Source
+A,Casual / Passive News (2021 -> 2026),16,25,Reuters DNR 2026
+A,AI Chatbots for News (2025 -> 2026 Global),7,10,Reuters DNR 2026
+A,AI Chatbots for News (2026 Global vs U35),10,16,Reuters DNR 2026
+B,US Teens (13–17) Using AI Companions,72.0,,Common Sense Media / MIT Preprint
+B,Harmful Replies to Sim. 13-Yr-Old,53.0,,Common Sense Media / MIT Preprint
+B,Teens Rating AI as Satisfying as Friends,31.0,,Common Sense Media / MIT Preprint
+B,ChatGPT Essay Quotation Failure (Preprint),83.3,,Common Sense Media / MIT Preprint
+B,Unassisted Control Quotation Failure,11.1,,Common Sense Media / MIT Preprint

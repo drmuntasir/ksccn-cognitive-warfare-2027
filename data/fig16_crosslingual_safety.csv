@@ -1,0 +1,11 @@
+Category,Item,Val1,Val2,Source
+TokenTax,English Baseline,1.0,1.0,Somide 2026 / AfricaNLP 2026
+TokenTax,French / German,1.31,1.72,Somide 2026 / AfricaNLP 2026
+TokenTax,Hindi,1.63,2.66,Somide 2026 / AfricaNLP 2026
+TokenTax,Arabic,1.7,2.89,Somide 2026 / AfricaNLP 2026
+TokenTax,Yoruba,1.85,3.42,Somide 2026 / AfricaNLP 2026
+TokenTax,Ethiopic / Amharic,7.08,50.13,Somide 2026 / AfricaNLP 2026
+TokenTax,N'Ko Script,8.92,79.57,Somide 2026 / AfricaNLP 2026
+Safety,Human Adaptive Red-Team Harmful Output (Low-Res.),75.8,,AfricaNLP 2026
+Safety,Unsteered Safety Refusal Upper Bound (African),30.0,,AfricaNLP 2026
+Safety,Unsteered Safety Refusal Lower Bound (Yoruba/Igala),14.0,,AfricaNLP 2026

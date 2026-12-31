@@ -1,0 +1,10 @@
+Metric,Entity_or_Year,Value,Unit,Source
+Private AI Investment,United States,285.9,USD Billion (2025),Stanford AI Index 2026
+Private AI Investment,China (private only),12.4,USD Billion (2025),Stanford AI Index 2026
+Private AI Investment,United Kingdom,5.9,USD Billion (2025),Stanford AI Index 2026
+Private AI Investment,France,4.4,USD Billion (2025),Stanford AI Index 2026
+Private AI Investment,Canada,4.3,USD Billion (2025),Stanford AI Index 2026
+Private AI Investment,India,4.1,USD Billion (2025),Stanford AI Index 2026
+Global Corporate AI Investment,World (2025),581.69,USD Billion (+129.9%),Stanford AI Index 2026
+AI Incidents,2024,233,Cases,Stanford AI Index 2026
+AI Incidents,2025,362,Cases (+55.4%),Stanford AI Index 2026

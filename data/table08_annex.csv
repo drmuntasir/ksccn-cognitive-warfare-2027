@@ -1,0 +1,8 @@
+Group / Script,Connectivity / Words,Linear P,Quadratic P²,Primary Source
+High-Income Countries (Internet),93% online,—,—,ITU Facts & Figures 2026
+World Average (6.3B online / 2.0B off),76% online,—,—,ITU Facts & Figures 2026
+LDCs / Africa / Low-Income,41% / 42% / 32%,—,—,ITU Facts & Figures 2026
+English (128k Context Baseline),"105,000 words",1.00×,1.00×,Somide (2026) / AfricaNLP
+Hindi / Arabic / Yoruba,64.4k / 61.8k / 56.8k,1.63–1.85×,2.66–3.42×,Somide (2026) / AfricaNLP
+Ethiopic (Amharic) / N'Ko,14.8k / 11.8k words,7.08–8.92×,50.13–79.57×,Somide (2026) / AfricaNLP
+Low-Resource Unsteered Refusal,14%–30% refusal,—,75.8% adaptive harm,AfricaNLP 2026 Red-Team
